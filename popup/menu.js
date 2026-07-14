@@ -1,6 +1,8 @@
 //chrome.runtime.connect({ name: "googleautoformfillerPopup" });
 window.onload = function() {
     document.getElementById("addRowBtn").addEventListener("click", () => AddNewEntry());
+    document.getElementById("getAllBtn").addEventListener("click", () => GetAllQuestions());
+    document.getElementById("clearAllBtn").addEventListener("click", () => ClearAll());
     document.getElementById("donate-btn").addEventListener("click", () => window.open("https://buymeacoffee.com/muratserhatalperen", "_blank"));
     document.getElementById("share-btn").addEventListener("click", () => window.open("https://github.com/muratalperen/GoogleFormsAutoFiller", "_blank"));
     document.getElementById("info-btn").addEventListener("click", () => window.open("https://github.com/muratalperen/GoogleFormsAutoFiller/blob/master/Readme.md", "_blank"));
@@ -90,6 +92,64 @@ function FillGoogleForms() {
     });
 }
 
+function GetAllQuestions() {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (!tabs || !tabs[0]) return;
+        chrome.tabs.sendMessage(tabs[0].id, { action: 'GetAllQuestions' }, (response) => {
+            if (chrome.runtime.lastError) {
+                console.error("Could not send message:", chrome.runtime.lastError.message);
+                return;
+            }
+            if (response && response.questionsData) {
+                const existingRows = Array.from(document.querySelectorAll('.form-row'));
+
+                response.questionsData.forEach(q => {
+                    let randomAnswer = "";
+                    if (q.options && q.options.length > 0) {
+                        const randomIndex = Math.floor(Math.random() * q.options.length);
+                        randomAnswer = q.options[randomIndex];
+                    }
+
+                    // Tìm xem câu hỏi này đã có trong danh sách chưa
+                    const existingRow = existingRows.find(row => {
+                        const keyInput = row.querySelector('input[name="key[]"]');
+                        return keyInput && keyInput.value.trim() === q.title;
+                    });
+
+                    if (existingRow) {
+                        // Nếu có rồi thì chỉ cập nhật lại giá trị đáp án ngẫu nhiên mới
+                        const valInput = existingRow.querySelector('input[name="value[]"]');
+                        if (valInput) {
+                            valInput.value = randomAnswer;
+                            valInput.dispatchEvent(new Event('change'));
+                        }
+                    } else {
+                        // Nếu chưa có thì thêm dòng mới
+                        AddNewEntry(q.title, randomAnswer);
+                    }
+                });
+            } else if (response && response.questions) {
+                response.questions.forEach(q => {
+                    AddNewEntry(q, "");
+                });
+            }
+        });
+    });
+}
+
+
+function ClearAll() {
+    // Xóa tất cả các dòng trên giao diện (trừ template)
+    const formElement = document.getElementById("formData");
+    const rows = formElement.querySelectorAll('.form-row');
+    rows.forEach(row => row.remove());
+    
+    // Xóa dữ liệu trong storage
+    chrome.storage.sync.remove("formData", () => {
+        // Sau khi xóa xong, thêm lại 1 dòng trống mặc định
+        AddNewEntry();
+    });
+}
 
 
 /**
